@@ -1,0 +1,10 @@
+# Vivado HLS build products
+*/solution1/
+*/vivado_hls.app
+*/.vivado_hls_log_all.xml
+*/.project
+*/.cproject
+*/.settings/
+vivado_hls.log
+__pycache__/
+*/build/

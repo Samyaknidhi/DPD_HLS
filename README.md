@@ -1,122 +1,202 @@
 # DPD_HLS
-Digital Predistortion Implemented via High level Synthesis language (Vivado HLS 2017.4)
-
-# Digital Pre-Distortion using Orthogonal Polynomial Model
+Digital Predistortion implemented with high-level synthesis (Vivado HLS 2017.4),
+targeting the Digilent **Arty A7-100T** (xc7a100tcsg324-1).
 
 ## Overview
 
-This project implements a Digital Pre-Distortion (DPD) system based on an orthogonal polynomial representation to linearize the non-linear behavior of Radio Frequency (RF) Power Amplifiers (PAs). The work focuses on a structured, model-based DPD formulation that is amenable to fixed-point arithmetic and hardware implementation.
+This project implements a Digital Pre-Distortion (DPD) system that linearizes the
+non-linear behavior of RF Power Amplifiers (PAs). It simulates the complete transmit
+and feedback chain: constellation mapping, pulse shaping, predistortion, digital
+up-conversion, a PA model, digital down-conversion and coefficient adaptation with
+the Indirect Learning Architecture (ILA).
 
-The system simulates a complete digital communication transmit and receive chain, including constellation mapping, pulse shaping, digital up-conversion, modulator, non-linear PA modeling, demodulator, digital down-conversion, and a feedback-based coefficient adaptation loop using an indirect learning architecture.
+All sources are in [`hls_srcs/`](hls_srcs). Compile-time options select between two
+coefficient solvers and two estimation bases, so all of them can be compared on the
+same DPD model and the same signal chain:
 
-This implementation was developed in parallel with an evolutionary-optimization–based DPD approach, enabling a comparative study between model-structured and optimizer-driven DPD formulations.
+| option | values |
+|---|---|
+| solver | **least squares** (normal equations + Cholesky, `solver_ls.cpp`) or **Modified Differential Evolution** (`solver_mde.cpp`) |
+| estimation basis | **orthogonal polynomials** with difference-form memory taps, or the plain power series x\|x\|^k |
+| estimator precision | single or double precision floating point |
 
 ## Motivation
 
-Power Amplifiers (PAs) exhibit strong non-linear behavior when operated near saturation to maximize power efficiency. These non-linearities result in in-band distortion and spectral regrowth, degrading signal integrity and violating spectral emission masks.
+PAs are most efficient near saturation, where they are strongly non-linear. The
+non-linearity causes in-band distortion (EVM) and spectral regrowth into adjacent
+channels (ACPR). DPD applies an approximate inverse of the PA characteristic to the
+baseband signal before amplification.
 
-Digital Pre-Distortion (DPD) mitigates these effects by applying an inverse non-linear transformation to the baseband signal prior to amplification. While global optimization techniques can achieve high modeling accuracy, practical hardware DPD implementations overwhelmingly rely on **structured polynomial models** due to their deterministic behavior, numerical stability, and lower computational complexity.
+## System architecture
 
-This project investigates an orthogonal polynomial–based DPD formulation to understand its effectiveness, convergence behavior, and suitability for hardware-oriented realization.
+![block diagram](block_diagram.png)
 
-## System Architecture
+```
+ bytes -> 16-QAM mapper -> RRC pulse shaping (x8) -> predistorter f(.) -> DUC (x4, IF = fs/4) -> DAC
+                                                                                                  |
+                                                                       PA: h(.) -> a(.)  <--------+
+                                                                          |
+ ILA estimator (LS or MDE) <- delay alignment <- DDC (/4) <- ADC <- coupler
+```
 
-The DPD system follows an **Indirect Learning Architecture (ILA)**, where the inverse PA characteristic is learned using a feedback loop from the PA output.
+The FPGA part is the synthesis top `dpd_top` (`dpd_top.cpp`), which has these modes:
 
-### Operating Modes
+* **`MODE_TX_BYPASS`**: transmit one frame with the DPD bypassed (baseline)
+* **`MODE_TX_DPD`**: transmit one frame through the predistorter
+* **`MODE_ADAPT`**: receive the feedback frame and update the DPD coefficients
+* **`MODE_RESET`**: reset the coefficients to identity
 
-* **`BASELINE` Mode**  
-  The signal passes through the PA without pre-distortion, capturing the intrinsic non-linear behavior of the amplifier.
+The analog parts (DAC, PA, coupler, ADC) are behavioral models in the test bench
+(`rf_models.cpp`). The whole loop, including the estimator, is in the FPGA fabric;
+no processor is needed.
 
-* **`ADAPT` Mode**  
-  The orthogonal polynomial coefficients are estimated using the feedback signal from the PA output by minimizing the error between the desired and observed signals.
+| block | implementation |
+|---|---|
+| Constellation mapper | Gray-coded 16-QAM, unit average power (`qam_mapper.cpp`) |
+| Pulse shaping | root-raised cosine, beta = 0.25, 8 samples/symbol, 97 taps, polyphase (`pulse_shape.cpp`) |
+| Predistorter f(.) | memory polynomial, K = 5, M = 3 (15 complex coefficients), fixed point with 25 x 18-bit multiplies, integer sqrt for abs(x) (`dpd_forward.cpp`) |
+| DUC / quadrature modulator | x4 polyphase interpolation, NCO at fs/4, real IF output (`duc.cpp`) |
+| DAC / ADC | 14-bit, full scale +-1, receiver noise (`rf_models.cpp`) |
+| PA | band-pass Wiener model: memory filter h = [1, 0.12, -0.04] followed by the Saleh AM/AM + AM/PM nonlinearity, applied to the envelope (`rf_models.cpp`) |
+| DDC | NCO demodulation, 65-tap low-pass, /4 decimation (`ddc.cpp`) |
+| Delay / gain | cross-correlation delay search; loop gain G measured once with the DPD off (`dpd_estimate.cpp`) |
+| Estimator | ILA: fits the post-distorter u = y/G -> z, then copies it into the predistorter (damped update 0.75) |
 
-* **`FINAL` Mode**  
-  The learned coefficients are applied to the forward path, demonstrating the linearization effect of the DPD.
+DPD model, as implemented in the predistorter:
 
+```
+z(n) = sum_{m=0}^{2} sum_{k=0}^{4} w[m][k] * x(n-m) * |x(n-m)|^k
+```
 
-## Key Features
+### Orthogonal-polynomial estimation
+The estimator does not fit `w` directly. It fits coefficients `c` of an equivalent,
+well-conditioned basis:
 
-* **Orthogonal Polynomial DPD Model**  
-  Implements a structured polynomial basis (e.g., orthogonalized memory polynomial) to represent the inverse PA characteristic.
+* Raich, Qian & Zhou orthogonal polynomials `psi_k(u) = sum_{l<=k} U[l][k] v|v|^(l-1)`
+  with `v = u / A` and `A = 0.35` (about 0.9 x the peak amplitude)
+* memory taps in difference form: `psi(u(n))`, `psi(u(n-1)) - psi(u(n))`, ...
 
-* **Indirect Learning Architecture (ILA)**  
-  Adaptation is performed in the feedback path, allowing stable coefficient estimation without direct inversion of the PA model.
+Both are invertible linear transformations of the power-series basis. The model and
+the predistorter hardware are therefore unchanged, and `c` is mapped back to `w`
+with a constant matrix. What changes is the conditioning of the normal equations:
 
-* **Complete Baseband Signal Chain**  
-  Includes:
-  * Constellation Mapper (QPSK)
-  * Pulse Shaping Filter
-  * Digital Quadrature Modulator
-  * Digital Up-Converter (DUC)
-  * Saleh Power Amplifier Model
-  * Digital Down-Converter (DDC)
-  * Analog-to-Digital Converter (ADC)
-  * Feedback Pulse Shaping Filter
+| basis | condition number of the (column-normalized) normal equations |
+|---|---|
+| power series | 3.0e7 |
+| orthogonal polynomials only | 1.1e4 |
+| orthogonal polynomials + difference memory taps | **1.4e2** |
 
-* **Hardware-Oriented Design**  
-  Emphasizes determinism, numerical stability, and modularity suitable for fixed-point and RTL/HLS translation.
+With the power series, a single-precision Cholesky solve breaks down: a pivot goes
+negative and every coefficient becomes NaN. With the orthogonal basis,
+single precision works and is as accurate as double.
 
-* **Intermediate Signal Visibility**  
-  Dumps I/Q samples at multiple stages of the signal chain for offline analysis and verification.
+### Least-squares solver (`solver_ls.cpp`)
+It accumulates `R = Psi^H Psi` and `p = Psi^H z` over the frame, normalizes the
+columns and solves `R c = p` with a complex Cholesky factorization.
 
----
+### MDE solver (`solver_mde.cpp`)
+It uses the same R and p, so the fitness is the **exact** frame MSE at a cost of
+P^2 MACs per evaluation. It searches the correction `e = c - c0` around the current
+solution, using `cost = e^H R e + 2 Re(e^H g)` with `g = R c0 - p`. This form avoids
+the catastrophic cancellation of evaluating `c^H R c - 2 Re(c^H p)` directly, which
+made single-precision MDE diverge. The search works as follows:
 
-## Orthogonal Polynomial Model Details
+* the population (NP = 30) is warm-started at the current solution (elitist)
+* mutation is DE/current-to-best/1, followed by binomial crossover and greedy selection
+* F and CR are self-adaptive per individual (jDE rule)
+* each ILA iteration runs 2000 generations
 
-The DPD block models the inverse PA characteristic using a weighted sum of orthogonal basis functions derived from the input signal magnitude and memory terms. Orthogonalization reduces coefficient correlation, improving numerical conditioning and convergence behavior compared to standard polynomial models.
+## Results (Vivado HLS 2017.4 C simulation)
 
-Key design considerations include:
-- Polynomial order vs. modeling accuracy
-- Memory depth vs. computational complexity
-- Sensitivity to coefficient quantization
-- Suitability for fixed-point arithmetic
+Test signal: 16-QAM, 512 symbols per frame, new PRBS data every frame, PA input
+RMS 0.2. Each run uses 6 ILA iterations.
 
+| estimator | ACPR | NMSE | EVM |
+|---|---|---|---|
+| no DPD | -32.6 dB | -24.2 dB | 4.35 % |
+| LS, power series, single \* | diverges (NaN) | - | - |
+| LS, power series, double \* | -52.5 dB | -61.8 dB | 1.22 % |
+| **LS, orthogonal, single** | **-52.5 dB** | **-63.1 dB** | **1.22 %** |
+| MDE, power series, single \* | -51.9 dB | -55.5 dB | 1.22 % |
+| **MDE, orthogonal, single** | **-52.5 dB** | **-64.3 dB** | **1.22 %** |
+| ideal-signal floor | -52.3 dB | | 1.25 % |
 
-## Implementation Notes
+\* same code built with a native g++ instead of the Vivado HLS C simulation (the
+power-series configurations were only synthesized in Vivado HLS)
 
-* The implementation is written in C/C++ with a modular structure to allow proper RTL-based realization using HLS tools.
-* Floating-point arithmetic is used for algorithmic validation, with clear identification of blocks requiring fixed-point redesign for hardware deployment.
-* The orthogonal polynomial formulation was evaluated alongside an evolutionary optimization–based DPD approach to understand practical trade-offs.
+* Every converging configuration brings the ACPR down to the floor of the ideal
+  signal (about 20 dB of improvement) and removes the AM/AM and AM/PM distortion.
+* The orthogonal basis is what makes a single-precision estimator possible, and it
+  also improves accuracy. MDE gains the most: its NMSE improves by about 9 dB,
+  because it searches a well-conditioned space.
+* With the orthogonal basis, MDE matches LS in final accuracy. Its first iteration
+  overshoots (NMSE -18.6 dB) before it converges, and it needs about 60,000 fitness
+  evaluations per iteration, whereas LS needs a single 15 x 15 solve.
 
+![least squares](outputs/dpd_results_ls.png)
+![MDE](outputs/dpd_results_mde.png)
 
-## Execution Flow
+### Synthesis (Arty A7-100T, xc7a100tcsg324-1, 100 MHz target)
 
-The program executes in three phases:
+| configuration | LUT | FF | DSP | BRAM18 | estimator LUT / DSP |
+|---|---|---|---|---|---|
+| LS, power series, double | 46.2k (72 %) | 39.0k (30 %) | 118 (49 %) | 63 (23 %) | 30.5k / 91 |
+| **LS, orthogonal, single** | **31.2k (49 %)** | **21.7k (17 %)** | **66 (27 %)** | **53 (19 %)** | **15.5k / 39** |
+| MDE, power series, double | 46.5k (73 %) | 36.2k (28 %) | 118 (49 %) | 71 (26 %) | 30.8k / 91 |
+| **MDE, orthogonal, single** | **36.6k (57 %)** | **24.2k (19 %)** | **66 (27 %)** | **53 (19 %)** | **20.9k / 39** |
 
-1. **Baseline Run**  
-   Captures PA non-linearity without DPD.
+The transmit/receive datapath (mapper, pulse shaping, predistorter, DUC, DDC) uses
+about 21 DSP and 15k LUT in every configuration. The orthogonal basis halves the
+estimator: LUTs drop by about 50 % and DSPs by 57 %. For reference, the LS
+orthogonal-single design needs 36.3k LUT on a Zynq-7010 (206 %) and does not fit.
 
-2. **Adaptation Phase**  
-   Estimates orthogonal polynomial coefficients using the feedback signal.
+These are HLS estimates; the estimated clock period is 10.3 ns against a 10 ns
+target, so post-implementation timing still has to be checked in Vivado.
 
-3. **Final Run**  
-   Applies the learned coefficients to demonstrate PA linearization.
+## How to run
 
-All intermediate and final outputs are written to text files for post-processing and visualization.
+```
+vivado_hls -f hls_srcs/run_hls.tcl                  # LS, orthogonal, single precision, Arty A7-100T
+```
 
+Options are set with environment variables before the call (Windows `set`):
 
-## Output Files
+```
+set DPD_SOLVER=mde          # ls (default) | mde
+set DPD_ORTHO=0             # 1 (default) orthogonal basis | 0 power series
+set EST_DOUBLE=1            # 0 (default) single | 1 double precision estimator
+set DPD_PART=xc7a35ticsg324-1L    # default xc7a100tcsg324-1 (Arty A7-100T)
+set DPD_HLS_MODE=csim       # all (default) | csim | csynth
+```
 
-The simulation generates `.txt` files containing floating-point I/Q samples and metrics at various stages of the signal chain, including:
+Each configuration gets its own project in `hls_srcs/build/<configuration>/`. The
+test bench is self-checking. It prints the ACPR, NMSE and EVM for each iteration and
+ends with `*** TEST PASSED ***` when the ACPR improves by at least 10 dB. To plot
+the results:
 
-* Constellation mapper outputs
-* Pulse-shaped baseband signals
-* Pre-distorted DPD output
-* PA output magnitude and gain
-* Feedback path signals before and after DPD
+```
+python hls_srcs/plot_results.py hls_srcs/build/ls_ortho_float_xc7a100t/solution1/csim/build
+```
 
-These files can be analyzed using MATLAB, Python, or Octave to evaluate constellation integrity, AM/AM behavior, and spectral regrowth.
+`tools/gen_tables.py` regenerates `dpd_tables.h` (RRC, low-pass and NCO tables).
 
+## Changes from the previous version
 
-## Comparative Context
+The previous implementation (commit `8ca1e5b`) produced incorrect results for these reasons:
 
-This project was developed in parallel with a DPD implementation based on Modified Differential Evolution (MDE). While the MDE-based approach offers global optimization capability, the orthogonal polynomial model demonstrated superior determinism and hardware feasibility, highlighting why structured models are preferred in practical real-time DPD systems.
-
+* the input was a constant-envelope single tone, so the PA could not cause spectral regrowth
+* the pulse-shaping filter was not upsampled
+* the signal was modulated twice, and the feedback was never demodulated from the first carrier
+* the ADC overflowed its fixed-point type, so its output was stuck at about -1
+* the DDC "low-pass" coefficients were not a low-pass filter
+* the feedback was pulse-shaped a second time, and the loop delay was hard-coded
+* the LMS estimator (mu = 3.5e-5, 156 coefficients) could not converge
+* in the previous MDE version, the fitness was evaluated on a single sample with 126 parameters and a population of 10
+* the synthesis top in the scripts did not exist
 
 ## Acknowledgements
 
-* **Digital Pre-Distortion (DPD)**: Based on established DPD principles and memory polynomial models.
-* **Orthogonal Polynomial Modeling**: Inspired by practical DPD formulations used in RF transmitters.
-* **Saleh Power Amplifier Model**: Widely used behavioral PA model for non-linear analysis.
-
+* Digital Pre-Distortion based on established memory-polynomial / ILA principles
+* Orthogonal polynomials: R. Raich, H. Qian and G. T. Zhou, "Orthogonal polynomials for power amplifier modeling and predistorter design," IEEE Trans. Vehicular Technology, 2004
+* Saleh power amplifier model
+* Differential Evolution (Storn & Price) and the self-adaptive jDE variant (Brest et al.)
