@@ -13,6 +13,7 @@
 //
 //   Output files (written to the csim/build folder) are read by plot_results.py
 // =============================================================================
+#include <cstdlib>
 #include <cstdio>
 #include <cmath>
 #include <complex>
@@ -20,6 +21,15 @@
 #include "dpd_params.h"
 #include "dpd_tables.h"
 #include "rf_models.h"
+
+// DPD_HIL: hardware-in-the-loop build (board/host): every dpd_top call runs on the
+// FPGA over USB-UART, with the C model alongside as reference (board/host/hil_link.cpp)
+#ifdef DPD_HIL
+#include "board/host/hil_link.h"
+#define DPD_TOP_CALL hil_dpd_top
+#else
+#define DPD_TOP_CALL dpd_top
+#endif
 
 typedef std::complex<double> cd;
 
@@ -171,7 +181,7 @@ static Metrics measure(std::vector<cd> *mf_syms, bool ideal = false)
 
 static void call_top(int mode)
 {
-    dpd_top(mode, (gain_t)TX_RMS, bytes, dac_word, adc_word,
+    DPD_TOP_CALL(mode, (gain_t)TX_RMS, bytes, dac_word, adc_word,
             x_i, x_q, z_i, z_q, y_i, y_q, coef, stat);
 }
 
@@ -204,8 +214,11 @@ static void save_frame(const char *fname, const char *pa_fname, const char *sym_
     fclose(f);
 }
 
-int main()
+int main(int argc, char **argv)
 {
+    // optional argument: number of adaptation iterations (C/RTL co-simulation uses fewer)
+    int n_iter = (argc > 1) ? atoi(argv[1]) : N_ITER;
+    if (n_iter < 1) n_iter = 1;
     printf("=== DPD system C-simulation: 16-QAM, RRC beta=0.25, %d sps, PA input RMS %.2f ===\n",
            SPS, TX_RMS);
 #ifndef DPD_ORTHO
@@ -219,7 +232,7 @@ int main()
 #else
     const char *solver = "least squares (Cholesky)";
 #endif
-    printf("    memory polynomial K=%d M=%d (%d coeffs), ILA, %d iterations\n", DPD_K, DPD_M, DPD_P, N_ITER);
+    printf("    memory polynomial K=%d M=%d (%d coeffs), ILA, %d iterations\n", DPD_K, DPD_M, DPD_P, n_iter);
     printf("    estimator: %s, %s basis, %s precision\n\n", solver,
            DPD_ORTHO ? "orthogonal-polynomial" : "power-series", EST_DOUBLE ? "double" : "single");
     FILE *fcfg = fopen("config.txt", "w");
@@ -254,7 +267,7 @@ int main()
 
     // ---------------- adaptation iterations ----------------
     Metrics m = m0;
-    for (int it = 1; it <= N_ITER; it++) {
+    for (int it = 1; it <= n_iter; it++) {
         make_bytes();
         call_top(MODE_TX_DPD);
         analog_chain();
@@ -280,6 +293,9 @@ int main()
            m0.acpr, m.acpr, gain_acpr, m0.nmse, m.nmse, m0.evm, m.evm);
 
     bool pass = (gain_acpr >= 10.0) && (m.nmse < -35.0) && (m.evm < m0.evm);
+#ifdef DPD_HIL
+    pass = hil_report() && pass;
+#endif
     printf("%s\n", pass ? "*** TEST PASSED ***" : "*** TEST FAILED ***");
     return pass ? 0 : 1;
 }

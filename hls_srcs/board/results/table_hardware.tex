@@ -1,0 +1,49 @@
+% Hardware results of the DPD on the Basys3 (Artix-7 xc7a35tcpg236-1), HIL run.
+% Sources: reports/{utilization,utilization_hier,timing,power}.rpt (this folder)
+%          and the cycle counts printed by dpd_hil.exe (counted on the FPGA).
+% Needs \usepackage{booktabs}.
+\begin{table}[t]
+\centering
+\caption{FPGA implementation and hardware-in-the-loop results on a Digilent Basys3 board
+(Artix-7 XC7A35T-1, 100\,MHz). The PA, DAC and ADC are modelled on the host PC.}
+\label{tab:hw}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lrrr}
+\toprule
+\multicolumn{4}{l}{\textbf{Resources} (post-route)} \\
+ & DPD core & Full design$^{a}$ & Available \\
+\midrule
+LUT        & 14\,793 & 15\,214 (73\,\%) & 20\,800 \\
+Flip-flop  & 15\,663 & 16\,104 (39\,\%) & 41\,600 \\
+DSP48E1    &      68 &      68 (76\,\%) &      90 \\
+BRAM36     &    24.5 &      44 (88\,\%) &      50 \\
+\midrule
+\multicolumn{4}{l}{\textbf{Timing and power}} \\
+\midrule
+Clock / worst slack       & \multicolumn{3}{r}{100\,MHz / +0.154\,ns (met)} \\
+On-chip power (estimated) & \multicolumn{3}{r}{0.272\,W (0.197 dynamic)} \\
+\midrule
+\multicolumn{4}{l}{\textbf{Latency} (clock cycles counted on the FPGA)} \\
+\midrule
+Transmit frame, DPD bypassed & \multicolumn{3}{r}{520\,910 cycles = 5.21\,ms} \\
+Transmit frame, DPD on       & \multicolumn{3}{r}{758\,484 cycles = 7.58\,ms} \\
+Coefficient update (ADAPT)   & \multicolumn{3}{r}{6\,896\,677 cycles = 68.97\,ms} \\
+One ILA iteration (TX + ADAPT) & \multicolumn{3}{r}{76.6\,ms ($\approx$13 updates/s)} \\
+\midrule
+\multicolumn{4}{l}{\textbf{Accuracy vs.\ C reference model} (15 runs, 6 iterations)} \\
+\midrule
+DAC output frames           & \multicolumn{3}{r}{7/7 bit-exact} \\
+DPD coefficients            & \multicolumn{3}{r}{identical (max.\ rel.\ diff.\ 0)} \\
+\midrule
+\multicolumn{4}{l}{\textbf{Linearisation} (DPD off $\rightarrow$ 6 iterations)} \\
+\midrule
+ACPR (worst adjacent ch.)   & \multicolumn{3}{r}{$-32.6 \rightarrow -52.5$\,dB (floor $-52.3$\,dB)} \\
+NMSE                        & \multicolumn{3}{r}{$-24.2 \rightarrow -62.8$\,dB} \\
+EVM                         & \multicolumn{3}{r}{$4.35 \rightarrow 1.22$\,\% (floor 1.25\,\%)} \\
+\bottomrule
+\end{tabular}
+
+\vspace{2pt}
+{\footnotesize $^{a}$\,DPD core plus UART bridge (365 LUT) and the 19.5 BRAM36 of test buffers
+used only for the hardware-in-the-loop link.}
+\end{table}

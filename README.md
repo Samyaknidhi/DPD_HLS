@@ -150,8 +150,24 @@ about 21 DSP and 15k LUT in every configuration. The orthogonal basis halves the
 estimator: LUTs drop by about 50 % and DSPs by 57 %. For reference, the LS
 orthogonal-single design needs 36.3k LUT on a Zynq-7010 (206 %) and does not fit.
 
-These are HLS estimates; the estimated clock period is 10.3 ns against a 10 ns
-target, so post-implementation timing still has to be checked in Vivado.
+These are HLS estimates. Post-route results are in the next section.
+
+### Verification on hardware (LS, orthogonal, single)
+
+| Step | Result |
+|---|---|
+| C simulation | ACPR −32.6 → −52.5 dB after 6 iterations, PASS |
+| C/RTL co-simulation (xsim, Verilog, 1 iteration) | PASS; latency 228 cycles (reset) to 6.92 M cycles (adaptation) |
+| Vivado place and route, Arty A7-100T | 100 MHz met (WNS +0.163 ns); 15.2k LUT (24 %), 71 DSP, 25.5 BRAM36 |
+| Vivado place and route, Basys3 (xc7a35t) | 100 MHz met; 15.2k LUT (73 %), 68 DSP (76 %), 44 BRAM36 (88 %) incl. test buffers |
+| Hardware-in-the-loop on the Basys3 | DAC frames bit-exact with the C model, coefficients identical, ACPR −32.6 → −52.5 dB, PASS |
+
+Post-route LUT use is about half the HLS estimate. One adaptation step takes
+69 ms on the FPGA, and one transmit frame with DPD takes 7.6 ms.
+
+The board design, the PC program, the run log, paper figures and table are in
+[`hls_srcs/board/`](hls_srcs/board) ([results](hls_srcs/board/results)). In the
+hardware-in-the-loop test the PA, DAC and ADC are models running on the PC.
 
 ## How to run
 
@@ -166,7 +182,9 @@ set DPD_SOLVER=mde          # ls (default) | mde
 set DPD_ORTHO=0             # 1 (default) orthogonal basis | 0 power series
 set EST_DOUBLE=1            # 0 (default) single | 1 double precision estimator
 set DPD_PART=xc7a35ticsg324-1L    # default xc7a100tcsg324-1 (Arty A7-100T)
-set DPD_HLS_MODE=csim       # all (default) | csim | csynth
+set DPD_HLS_MODE=csim       # all (default) | csim | csynth | cosim | impl | full
+set DPD_COSIM_ITER=1        # adaptation iterations in co-simulation (about 6 h for 1)
+set DPD_BOARD=1             # board build for hls_srcs/board (synthesis only)
 ```
 
 Each configuration gets its own project in `hls_srcs/build/<configuration>/`. The
@@ -176,6 +194,14 @@ the results:
 
 ```
 python hls_srcs/plot_results.py hls_srcs/build/ls_ortho_float_xc7a100t/solution1/csim/build
+```
+
+HLS `export_design` fails in 2017.4 because of the year-2022 IP version bug
+(Xilinx AR 76960). Instead, `vivado_impl.tcl` builds a Vivado project from the
+synthesised RTL and runs place and route:
+
+```
+vivado -mode batch -source hls_srcs/vivado_impl.tcl -tclargs ls_ortho_float_xc7a100t
 ```
 
 `tools/gen_tables.py` regenerates `dpd_tables.h` (RRC, low-pass and NCO tables).

@@ -1,0 +1,58 @@
+Hardware-in-the-loop run on the Basys3 (Artix-7 xc7a35tcpg236-1, 100 MHz), 20 Dec 2026
+Command (Git Bash):  DPD_COM=COM11 ../hls_srcs/board/host/dpd_hil.exe 6
+Bitstream: dpd_hil_basys3.bit (this folder)
+
+=== DPD system C-simulation: 16-QAM, RRC beta=0.25, 8 sps, PA input RMS 0.20 ===
+    memory polynomial K=5 M=3 (15 coeffs), ILA, 6 iterations
+    estimator: least squares (Cholesky), orthogonal-polynomial basis, single precision
+
+[HIL] board found on COM11 (1 Mbaud)
+[HIL] call  1 RESET           205 cycles =    0.00 ms @100 MHz | coef diff 0.0e+000
+[HIL] call  2 TX_BYPASS    520910 cycles =    5.21 ms @100 MHz | DAC vs C model: bit-exact | coef diff 0.0e+000
+[HIL] call  3 ADAPT       6915611 cycles =   69.16 ms @100 MHz | coef diff 0.0e+000
+Ideal signal x(n) (floor) : ACPR  -52.3 dB, EVM 1.25 %
+Loop delay 24 samples, loop gain G = 1.0665 +0.1710j (|G| = 1.080)
+
+ iter |  ACPR worst (L / U) [dB]  | NMSE [dB] | EVM [%]
+------+---------------------------+-----------+--------
+  0 * |  -32.6 ( -32.6 /  -32.6)   |   -24.2   |  4.35   (* DPD off)
+[HIL] call  4 TX_DPD       758484 cycles =    7.58 ms @100 MHz | DAC vs C model: bit-exact | coef diff 0.0e+000
+[HIL] call  5 ADAPT       6896677 cycles =   68.97 ms @100 MHz | coef diff 0.0e+000
+   1  |  -44.2 ( -44.2 /  -44.3)   |   -36.5   |  1.64
+[HIL] call  6 TX_DPD       758484 cycles =    7.58 ms @100 MHz | DAC vs C model: bit-exact | coef diff 0.0e+000
+[HIL] call  7 ADAPT       6896677 cycles =   68.97 ms @100 MHz | coef diff 0.0e+000
+   2  |  -51.2 ( -51.2 /  -51.4)   |   -48.2   |  1.31
+[HIL] call  8 TX_DPD       758484 cycles =    7.58 ms @100 MHz | DAC vs C model: bit-exact | coef diff 0.0e+000
+[HIL] call  9 ADAPT       6896677 cycles =   68.97 ms @100 MHz | coef diff 0.0e+000
+   3  |  -51.6 ( -51.6 /  -52.0)   |   -59.1   |  1.29
+[HIL] call 10 TX_DPD       758484 cycles =    7.58 ms @100 MHz | DAC vs C model: bit-exact | coef diff 0.0e+000
+[HIL] call 11 ADAPT       6896677 cycles =   68.97 ms @100 MHz | coef diff 0.0e+000
+   4  |  -52.3 ( -52.3 /  -53.1)   |   -65.7   |  1.23
+[HIL] call 12 TX_DPD       758484 cycles =    7.58 ms @100 MHz | DAC vs C model: bit-exact | coef diff 0.0e+000
+[HIL] call 13 ADAPT       6896677 cycles =   68.97 ms @100 MHz | coef diff 0.0e+000
+   5  |  -52.1 ( -52.6 /  -52.1)   |   -66.3   |  1.23
+[HIL] call 14 TX_DPD       758484 cycles =    7.58 ms @100 MHz | DAC vs C model: bit-exact | coef diff 0.0e+000
+[HIL] call 15 ADAPT       6896677 cycles =   68.97 ms @100 MHz | coef diff 0.0e+000
+   6  |  -52.5 ( -52.5 /  -53.2)   |   -62.8   |  1.22
+
+DPD coefficients w[m][k]  (z = sum w * x(n-m)|x(n-m)|^k):
+  m=0 k=0 :    +1.0063    +0.1484j
+  m=0 k=1 :    -0.5088    +0.2974j
+  m=0 k=2 :    +6.8359    -7.1377j
+  m=0 k=3 :   -22.3081   +17.4517j
+  m=0 k=4 :   +32.7192   -17.5122j
+  m=1 k=0 :    -0.1099    -0.0176j
+  m=1 k=1 :    -0.0522    +0.0122j
+  m=1 k=2 :    +0.1079    +0.4346j
+  m=1 k=3 :    -0.3887    -0.8081j
+  m=1 k=4 :    -0.2622    +0.6592j
+  m=2 k=0 :    +0.0386    +0.0063j
+  m=2 k=1 :    +0.0229    -0.0063j
+  m=2 k=2 :    -0.1143    -0.1270j
+  m=2 k=3 :    +0.5083    +0.1660j
+  m=2 k=4 :    -0.4565    -0.0591j
+
+SUMMARY: ACPR -32.6 -> -52.5 dB (19.9 dB better), NMSE -24.2 -> -62.8 dB, EVM 4.35 -> 1.22 %
+
+[HIL] 15 dpd_top calls on the FPGA. DAC frames bit-exact vs C model: 7/7; coefficients max rel. diff 0.0e+000; delay/valid identical
+*** TEST PASSED ***

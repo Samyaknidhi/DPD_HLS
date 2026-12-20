@@ -1,0 +1,58 @@
+Copyright 1986-2017 Xilinx, Inc. All Rights Reserved.
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+| Tool Version : Vivado v.2017.4 (win64) Build 2086221 Fri Dec 15 20:55:39 MST 2017
+| Date         : Sun Dec 20 02:53:07 2026
+| Host         : DESKTOP-Q3B6TCP running 64-bit major release  (build 9200)
+| Command      : report_utilization -hierarchical -hierarchical_depth 2 -file C:/Users/Samyak_Nidhi/Digital_Predistortion_full/dpd_fixed/build/board_basys3/reports/utilization_hier.rpt
+| Design       : board_top
+| Device       : 7a35tcpg236-1
+| Design State : Routed
+-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
+
+Utilization Design Information
+
+Table of Contents
+-----------------
+1. Utilization by Hierarchy
+
+1. Utilization by Hierarchy
+---------------------------
+
++-------------------------------+---------------------------------+------------+------------+---------+------+-------+--------+--------+--------------+
+|            Instance           |              Module             | Total LUTs | Logic LUTs | LUTRAMs | SRLs |  FFs  | RAMB36 | RAMB18 | DSP48 Blocks |
++-------------------------------+---------------------------------+------------+------------+---------+------+-------+--------+--------+--------------+
+| board_top                     |                           (top) |      15214 |      14514 |     580 |  120 | 16104 |     40 |      8 |           68 |
+|   (board_top)                 |                           (top) |         36 |         36 |       0 |    0 |    94 |      0 |      2 |            0 |
+|   m_adc                       |           dpram__parameterized0 |          0 |          0 |       0 |    0 |     0 |      8 |      0 |            0 |
+|   m_coef                      |           dpram__parameterized1 |          0 |          0 |       0 |    0 |     0 |      1 |      0 |            0 |
+|   m_dac                       |         dpram__parameterized0_0 |          8 |          8 |       0 |    0 |     0 |      8 |      0 |            0 |
+|   m_stat                      |           dpram__parameterized2 |          0 |          0 |       0 |    0 |     0 |      1 |      0 |            0 |
+|   m_txb                       |                           dpram |         12 |         12 |       0 |    0 |     0 |      0 |      1 |            0 |
+|   u_bridge                    |                      hil_bridge |        365 |        365 |       0 |    0 |   347 |      0 |      0 |            0 |
+|     (u_bridge)                |                      hil_bridge |        167 |        167 |       0 |    0 |   285 |      0 |      0 |            0 |
+|     u_rx                      |                         uart_rx |        166 |        166 |       0 |    0 |    32 |      0 |      0 |            0 |
+|     u_tx                      |                         uart_tx |         32 |         32 |       0 |    0 |    30 |      0 |      0 |            0 |
+|   u_dpd                       |                         dpd_top |      14793 |      14093 |     580 |  120 | 15663 |     22 |      5 |           68 |
+|     (u_dpd)                   |                         dpd_top |         69 |         69 |       0 |    0 |   249 |      0 |      0 |            0 |
+|     dpd_top_fmul_32nsfYi_U126 | dpd_top_fmul_32nsfYi__xdcDup__1 |         80 |         80 |       0 |    0 |    79 |      0 |      0 |            3 |
+|     dpd_top_sitofp_32DeQ_U127 |            dpd_top_sitofp_32DeQ |        163 |        162 |       0 |    1 |   137 |      0 |      0 |            0 |
+|     grp_ddc_fu_445            |                             ddc |        209 |        209 |       0 |    0 |   288 |      0 |      2 |            4 |
+|     grp_dpd_estimate_fu_376   |                    dpd_estimate |      10841 |      10186 |     544 |  111 |  9956 |      2 |      2 |           39 |
+|     grp_dpd_forward_fu_404    |                     dpd_forward |       1093 |       1093 |       0 |    0 |  1402 |      0 |      0 |           14 |
+|     grp_duc_fu_418            |                             duc |       1171 |       1171 |       0 |    0 |  1891 |      0 |      0 |            4 |
+|     grp_pulse_shape_fu_434    |                     pulse_shape |       1095 |       1087 |       0 |    8 |  1595 |      0 |      1 |            4 |
+|     grp_qam16_mapper_fu_459   |                    qam16_mapper |         16 |         16 |       0 |    0 |    30 |      0 |      0 |            0 |
+|     sym_i_V_U                 |                 dpd_top_sym_i_V |          0 |          0 |       0 |    0 |     0 |      1 |      0 |            0 |
+|     sym_q_V_U                 |               dpd_top_sym_i_V_1 |          0 |          0 |       0 |    0 |     0 |      1 |      0 |            0 |
+|     w_i_V_U                   |                   dpd_top_w_r_V |         19 |          1 |      18 |    0 |    18 |      0 |      0 |            0 |
+|     w_r_V_U                   |                 dpd_top_w_r_V_2 |         36 |         18 |      18 |    0 |    18 |      0 |      0 |            0 |
+|     x_i_V_U                   |                   dpd_top_x_i_V |          0 |          0 |       0 |    0 |     0 |      3 |      0 |            0 |
+|     x_q_V_U                   |                 dpd_top_x_i_V_3 |          0 |          0 |       0 |    0 |     0 |      3 |      0 |            0 |
+|     y_i_V_U                   |                 dpd_top_x_i_V_4 |          0 |          0 |       0 |    0 |     0 |      3 |      0 |            0 |
+|     y_q_V_U                   |                 dpd_top_x_i_V_5 |          3 |          3 |       0 |    0 |     0 |      3 |      0 |            0 |
+|     z_i_V_U                   |                   dpd_top_z_i_V |          0 |          0 |       0 |    0 |     0 |      3 |      0 |            0 |
+|     z_q_V_U                   |                 dpd_top_z_i_V_6 |          0 |          0 |       0 |    0 |     0 |      3 |      0 |            0 |
++-------------------------------+---------------------------------+------------+------------+---------+------+-------+--------+--------+--------------+
+* Note: The sum of lower-level cells may be larger than their parent cells total, due to cross-hierarchy LUT combining
+
+

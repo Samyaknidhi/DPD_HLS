@@ -102,9 +102,11 @@ void dpd_top(
     ap_uint<8> tx_bytes[NBYTES],
     dac_t   dac_out[NIF],
     adc_t   adc_in[NIF],
+#ifndef DPD_BOARD   // board build (DPD_BOARD): no waveform monitors, saves ~18 BRAM36
     bb_t    mon_x_i[NBB], bb_t mon_x_q[NBB],     // pulse-shaped input  x(n)
     bb_t    mon_z_i[NBB], bb_t mon_z_q[NBB],     // predistorter output z(n) (PA input)
     bb_t    mon_y_i[NBB], bb_t mon_y_q[NBB],     // DDC feedback        y(n) (PA output)
+#endif
     float   mon_coef[2 * DPD_P],                 // DPD coefficients (re, im interleaved)
     float   mon_stat[4]                          // delay, G_re, G_im, valid
 );

@@ -8,3 +8,6 @@
 vivado_hls.log
 __pycache__/
 */build/
+
+# hardware-in-the-loop host program (build with hls_srcs/board/host/build_host.bat)
+*.exe

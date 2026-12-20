@@ -11,14 +11,23 @@
 #     DPD_PART     default xc7a100tcsg324-1     (Arty A7-100T)
 #                  xc7a35ticsg324-1L            (Arty A7-35T)
 #                  xc7z010clg225-1              (Zynq-7010)
-#     DPD_HLS_MODE all (default) | csim | csynth
+#     DPD_COSIM_ITER 1 (default)  adaptation iterations simulated in cosim
+#     DPD_BOARD    0 (default) | 1             board build for board/ (csynth only)
+#     DPD_HLS_MODE all (default)  csynth + csim
+#                  csim | csynth  only that step
+#                  cosim          csynth + C/RTL co-simulation (xsim, Verilog)
+#                  impl           csynth + Vivado synthesis/place/route (export_design)
+#                  full           csynth + csim + cosim + impl
 #
 #  Example (Windows cmd):
 #     set DPD_SOLVER=mde
 #     vivado_hls -f hls_srcs/run_hls.tcl
 #
 #  Each configuration gets its own project, e.g. hls_srcs/build/ls_ortho_float_xc7a100t
-#  (C simulation outputs: <project>/solution1/csim/build)
+#  (C simulation outputs: <project>/solution1/csim/build,
+#   co-simulation report:  <project>/solution1/sim/report/dpd_top_cosim.rpt,
+#   post-route reports:    <project>/solution1/impl/report/verilog/,
+#   Vivado project:        <project>/solution1/impl/verilog/)
 # =============================================================================
 proc env_or {name default} {
     if { [info exists ::env($name)] && $::env($name) ne "" } { return $::env($name) }
@@ -34,11 +43,20 @@ set part   [env_or DPD_PART     xc7a100tcsg324-1]
 set src [file dirname [file normalize [info script]]]
 set cflags "-I$src -DDPD_ORTHO=$ortho -DEST_DOUBLE=$dbl"
 if { $solver eq "mde" } { append cflags " -DSOLVER_MDE" }
+# DPD_BOARD=1: board build for hardware-in-the-loop (board/), synthesis only
+set board  [env_or DPD_BOARD 0]
+if { $board } { append cflags " -DDPD_BOARD"; set mode csynth }
 
 set basis  [expr {$ortho ? "ortho" : "power"}]
 set prec   [expr {$dbl ? "double" : "float"}]
 regexp {^(xc7[az][0-9]+t?)} $part -> devshort
 set cfg "${solver}_${basis}_${prec}_${devshort}"
+# cosim / impl get their own project folders so they can run next to each other
+if { $mode in {cosim impl} } { append cfg "_$mode" }
+if { $board } { append cfg "_board" }
+# co-simulation is slow (~1k cycles/s, the estimator takes ~7M cycles per update):
+# by default the RTL testbench runs frame 0 + 1 adaptation iteration
+set cosim_iter [env_or DPD_COSIM_ITER 1]
 puts "=== configuration: $cfg (part $part, cflags $cflags)"
 
 file mkdir $src/build
@@ -70,7 +88,15 @@ create_clock -period 10 -name default
 if { $mode ne "csim" } {
     csynth_design
 }
-if { $mode ne "csynth" } {
+if { $mode in {all csim full} } {
     csim_design -clean
+}
+if { $mode in {cosim full} } {
+    # runs the generated RTL in xsim against the same C testbench (PASS/FAIL from tb)
+    cosim_design -tool xsim -rtl verilog -argv "$cosim_iter"
+}
+if { $mode in {impl full} } {
+    # Vivado synthesis + place & route on the target part: real timing / utilisation
+    export_design -flow impl -rtl verilog -format ip_catalog
 }
 exit

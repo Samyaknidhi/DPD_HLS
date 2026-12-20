@@ -19,12 +19,31 @@ void dpd_top(
     ap_uint<8> tx_bytes[NBYTES],
     dac_t   dac_out[NIF],
     adc_t   adc_in[NIF],
+#ifndef DPD_BOARD
     bb_t    mon_x_i[NBB], bb_t mon_x_q[NBB],
     bb_t    mon_z_i[NBB], bb_t mon_z_q[NBB],
     bb_t    mon_y_i[NBB], bb_t mon_y_q[NBB],
+#endif
     float   mon_coef[2 * DPD_P],
     float   mon_stat[4])
 {
+#ifdef DPD_BOARD
+    // board build: plain start/done handshake, scalar inputs held by the board
+    // logic, single-port memories (word addressed) -> simple to drive from RTL
+#pragma HLS INTERFACE ap_ctrl_hs port=return
+#pragma HLS INTERFACE ap_none   port=mode
+#pragma HLS INTERFACE ap_none   port=tx_gain
+#pragma HLS INTERFACE ap_memory port=tx_bytes
+#pragma HLS INTERFACE ap_memory port=dac_out
+#pragma HLS INTERFACE ap_memory port=adc_in
+#pragma HLS INTERFACE ap_memory port=mon_coef
+#pragma HLS INTERFACE ap_memory port=mon_stat
+#pragma HLS RESOURCE variable=tx_bytes core=RAM_1P
+#pragma HLS RESOURCE variable=dac_out  core=RAM_1P
+#pragma HLS RESOURCE variable=adc_in   core=RAM_1P
+#pragma HLS RESOURCE variable=mon_coef core=RAM_1P
+#pragma HLS RESOURCE variable=mon_stat core=RAM_1P
+#else
 #pragma HLS INTERFACE s_axilite port=mode     bundle=CTRL
 #pragma HLS INTERFACE s_axilite port=tx_gain  bundle=CTRL
 #pragma HLS INTERFACE s_axilite port=return   bundle=CTRL
@@ -39,6 +58,7 @@ void dpd_top(
 #pragma HLS INTERFACE bram port=mon_y_q
 #pragma HLS INTERFACE bram port=mon_coef
 #pragma HLS INTERFACE bram port=mon_stat
+#endif
 
     // ---------------- persistent state ----------------
     static dpdc_t w_r[DPD_P], w_i[DPD_P];     // predistorter coefficients
@@ -75,18 +95,22 @@ void dpd_top(
 
         duc(z_i, z_q, dac_out);
 
+#ifndef DPD_BOARD
     MON_TX:
         for (int n = 0; n < NBB; n++) {
             mon_x_i[n] = x_i[n]; mon_x_q[n] = x_q[n];
             mon_z_i[n] = z_i[n]; mon_z_q[n] = z_q[n];
         }
+#endif
     } else if (mode == MODE_ADAPT) {
         bb_t y_i[NBB], y_q[NBB];
         ddc(adc_in, y_i, y_q);
         dpd_estimate(z_i, z_q, y_i, y_q, w_r, w_i, gain_valid, g_r, g_i, delay);
 
+#ifndef DPD_BOARD
     MON_RX:
         for (int n = 0; n < NBB; n++) { mon_y_i[n] = y_i[n]; mon_y_q[n] = y_q[n]; }
+#endif
     }
 
 MON_COEF:
